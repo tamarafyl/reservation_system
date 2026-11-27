@@ -7,11 +7,11 @@ require('dotenv').config();
 
 const app = express();
 
-// Middleware
+
 app.use(cors());
 app.use(express.json());
 
-// Połączenie z bazą PostgreSQL
+
 const pool = new Pool({
   user: process.env.DB_USER,
   host: process.env.DB_HOST,
@@ -24,12 +24,12 @@ pool.connect()
   .then(() => console.log('Połączono pomyślnie z bazą PostgreSQL!'))
   .catch(err => console.error('Błąd połączenia z bazą danych:', err.stack));
 
-// Testowy endpoint
-app.get('/api/test', (req, res) => {
+
+  app.get('/api/test', (req, res) => {
   res.json({ message: 'Serwer działa poprawnie!' });
 });
 
-// Rejestracja użytkownika (zawsze jako uczestnik)
+
 app.post('/api/auth/register', async (req, res) => {
   const { name, email, password } = req.body;
   const role = 'participant';
@@ -57,7 +57,7 @@ app.post('/api/auth/register', async (req, res) => {
   }
 });
 
-// Logowanie użytkownika
+
 app.post('/api/auth/login', async (req, res) => {
   const { email, password } = req.body;
 
@@ -92,7 +92,7 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
-// Tworzenie użytkownika (np. trenera) przez administratora
+
 app.post('/api/admin/users', async (req, res) => {
   const { name, email, password, role } = req.body;
   const assignedRole = ['instructor', 'admin'].includes(role) ? role : 'instructor';
@@ -120,7 +120,7 @@ app.post('/api/admin/users', async (req, res) => {
   }
 });
 
-// Pobieranie listy zajęć
+
 app.get('/api/classes', async (req, res) => {
   try {
     const query = `
@@ -139,7 +139,7 @@ app.get('/api/classes', async (req, res) => {
   }
 });
 
-// Tworzenie zajęć z wykrywaniem konfliktów
+
 app.post('/api/classes', async (req, res) => {
   const { title, instructor_id, room_id, group_id, start_time, end_time, max_capacity } = req.body;
 
@@ -183,7 +183,7 @@ app.post('/api/classes', async (req, res) => {
   }
 });
 
-// Usunięcie zajęć przez administratora
+
 app.delete('/api/classes/:id', async (req, res) => {
   const classId = req.params.id;
 
@@ -202,7 +202,7 @@ app.delete('/api/classes/:id', async (req, res) => {
   }
 });
 
-// Endpoint do pobierania listy zapisanych osób dla danych zajęć
+
 app.get('/api/classes/:id/reservations', async (req, res) => {
   const classId = req.params.id;
 
@@ -228,7 +228,7 @@ app.get('/api/classes/:id/reservations', async (req, res) => {
   }
 });
 
-// Pobieranie listy użytkowników dla administratora
+
 app.get('/api/admin/users', async (req, res) => {
   try {
     const result = await pool.query('SELECT id, name, email, role FROM users ORDER BY name ASC;');
@@ -239,7 +239,7 @@ app.get('/api/admin/users', async (req, res) => {
   }
 });
 
-// Rezerwacja miejsca (obsługa zalogowanych oraz gości)
+
 app.post('/api/reservations', async (req, res) => {
   const { class_id, user_id, guest_name, guest_email } = req.body;
 
@@ -300,7 +300,7 @@ app.post('/api/reservations', async (req, res) => {
   }
 });
 
-// Usunięcie użytkownika przez administratora
+
 app.delete('/api/admin/users/:id', async (req, res) => {
   const userId = req.params.id;
 
