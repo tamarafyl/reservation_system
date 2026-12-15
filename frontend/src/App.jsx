@@ -8,12 +8,13 @@ import WelcomeModal from './components/WelcomeModal';
 
 export default function App() {
   const [user, setUser] = useState(null);
-  const [authMode, setAuthMode] = useState('modal'); 
+  const [authMode, setAuthMode] = useState('modal');
+
   useEffect(() => {
     const savedUser = localStorage.getItem('user');
     if (savedUser) {
       setUser(JSON.parse(savedUser));
-      setAuthMode(null); 
+      setAuthMode(null);
     }
   }, []);
 
@@ -27,59 +28,73 @@ export default function App() {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     setUser(null);
-    setAuthMode('modal'); 
+    setAuthMode('modal');
   };
 
+  const roleBadgeClass = user ? `badge badge-${user.role}` : 'badge badge-guest';
+
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: '#f4f6f8', padding: '20px', position: 'relative' }}>
-      
+    <div className="app-shell">
       {!user && authMode === 'modal' && (
         <WelcomeModal onSelectMode={(mode) => setAuthMode(mode)} />
       )}
 
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', background: 'white', padding: '15px 20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.1)' }}>
-        <h1 style={{ margin: 0, fontSize: '22px', color: '#333' }}>System Rezerwacji Sportowych</h1>
-        <div>
-          {user ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
-              <span>Witaj, <strong>{user.name}</strong> ({user.role})</span>
-              <button onClick={handleLogout} style={{ background: '#dc3545', color: 'white', border: 'none', padding: '8px 12px', borderRadius: '4px', cursor: 'pointer' }}>
-                Wyloguj
+      <header className="topbar">
+        <div className="topbar-inner">
+          <div className="brand">
+            <span className="brand-dot" />
+            <h1>System Rezerwacji Sportowych</h1>
+          </div>
+
+          <div className="user-bar">
+            {user ? (
+              <>
+                <span>
+                  Witaj, <strong>{user.name}</strong>
+                </span>
+                <span className={roleBadgeClass}>{user.role}</span>
+                <button className="btn btn-danger btn-sm" onClick={handleLogout}>
+                  Wyloguj się
+                </button>
+              </>
+            ) : (
+              <button className="btn btn-primary btn-sm" onClick={() => setAuthMode('modal')}>
+                Zaloguj / Zarejestruj
               </button>
-            </div>
-          ) : (
-            <button onClick={() => setAuthMode('modal')} style={{ background: '#007bff', color: 'white', border: 'none', padding: '8px 12px', borderRadius: '4px', cursor: 'pointer' }}>
-              Zaloguj / Zarejestruj
-            </button>
-          )}
+            )}
+          </div>
         </div>
       </header>
 
-      <main>
+      <main className="main-container">
         {!user && authMode === 'login' && (
-          <div style={{ maxWidth: '400px', margin: '40px auto', background: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.1)' }}>
+          <div className="auth-card">
             <Login onLoginSuccess={handleLoginSuccess} />
-            <button onClick={() => setAuthMode('modal')} style={{ marginTop: '15px', background: 'none', border: 'none', color: '#007bff', cursor: 'pointer', textDecoration: 'underline' }}>
-              ← Powrót do menu startowego
-            </button>
+            <div style={{ marginTop: '14px' }}>
+              <button className="btn-link" onClick={() => setAuthMode('modal')}>
+                ← Powrót do menu startowego
+              </button>
+            </div>
           </div>
         )}
 
         {!user && authMode === 'register' && (
-          <div style={{ maxWidth: '400px', margin: '40px auto', background: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.1)' }}>
+          <div className="auth-card">
             <Register onRegisterSuccess={() => setAuthMode('login')} />
-            <button onClick={() => setAuthMode('modal')} style={{ marginTop: '15px', background: 'none', border: 'none', color: '#007bff', cursor: 'pointer', textDecoration: 'underline' }}>
-              ← Powrót do menu startowego
-            </button>
+            <div style={{ marginTop: '14px' }}>
+              <button className="btn-link" onClick={() => setAuthMode('modal')}>
+                ← Powrót do menu startowego
+              </button>
+            </div>
           </div>
         )}
 
         {(user || authMode === 'guest' || authMode === null) && (
           <>
             {user?.role === 'admin' ? (
-              <Dashboard user={user} onLogout={handleLogout} />
+              <Dashboard user={user} />
             ) : user?.role === 'instructor' ? (
-              <InstructorPanel user={user} onBackToSchedule={() => {}} />
+              <InstructorPanel user={user} />
             ) : (
               <PublicSchedule user={user} />
             )}

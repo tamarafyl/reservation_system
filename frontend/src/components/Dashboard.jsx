@@ -1,11 +1,26 @@
 import React, { useEffect, useState } from 'react';
 import API from '../services/api';
 
-export default function Dashboard({ user, onLogout }) {
-  const [classes, setClasses] = useState([]);
+function toDateTimeLocal(isoString) {
+  if (!isoString) return '';
+  const date = new Date(isoString);
+  const offsetMs = date.getTimezoneOffset() * 60000;
+  return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
+}
+
+export default function Dashboard({ user }) {
+  const [activeTab, setActiveTab] = useState('classes');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
+  const [classes, setClasses] = useState([]);
+  const [instructors, setInstructors] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [rooms, setRooms] = useState([]);
+  const [groups, setGroups] = useState([]);
+  const [allReservations, setAllReservations] = useState([]);
+
+  const [editingClassId, setEditingClassId] = useState(null);
   const [title, setTitle] = useState('');
   const [instructorId, setInstructorId] = useState('');
   const [roomId, setRoomId] = useState('');
@@ -14,286 +29,758 @@ export default function Dashboard({ user, onLogout }) {
   const [endTime, setEndTime] = useState('');
   const [maxCapacity, setMaxCapacity] = useState(20);
 
-  const fetchClasses = async () => {
-    try {
-      const response = await API.get('/classes');
-      setClasses(response.data);
-    } catch (err) {
-      setError('Nie udało się pobrać listy zajęć.');
-    }
+  const [editingRoomId, setEditingRoomId] = useState(null);
+  const [roomName, setRoomName] = useState('');
+  const [roomCapacity, setRoomCapacity] = useState(20);
+
+  const [editingGroupId, setEditingGroupId] = useState(null);
+  const [groupName, setGroupName] = useState('');
+
+  const [newUserName, setNewUserName] = useState('');
+  const [newUserEmail, setNewUserEmail] = useState('');
+  const [newUserPassword, setNewUserPassword] = useState('');
+  const [newUserRole, setNewUserRole] = useState('instructor');
+
+  const clearMessages = () => {
+    setError('');
+    setSuccess('');
   };
-  const [instructors, setInstructors] = useState([]);
 
-  const fetchInstructors = async () => {
+  const fetchAllData = async () => {
     try {
-      const response = await API.get('/admin/users'); 
-      const trainers = response.data.filter(u => u.role === 'instructor');
-      setInstructors(trainers);
-    } catch (err) {
+      const [classesRes, usersRes, roomsRes, groupsRes, reservationsRes] = await Promise.all([
+        API.get('/classes'),
+        API.get('/admin/users'),
+        API.get('/rooms'),
+        API.get('/groups'),
+        API.get('/admin/reservations')
+      ]);
 
-      console.error('Nie udało się pobrać listy trenerów');
+      setClasses(classesRes.data);
+      setUsers(usersRes.data);
+      setInstructors(usersRes.data.filter((u) => u.role === 'instructor'));
+      setRooms(roomsRes.data);
+      setGroups(groupsRes.data);
+      setAllReservations(reservationsRes.data);
+    } catch (err) {
+      setError('Nie udało się pobrać danych panelu administratora.');
     }
   };
 
   useEffect(() => {
-    fetchClasses();
-    fetchInstructors();
+    fetchAllData();
   }, []);
 
-
-  const handleReserve = async (classId) => {
-    setError('');
-    setSuccess('');
-    try {
-      const response = await API.post('/reservations', {
-        class_id: classId,
-        user_id: user.id
-      });
-      setSuccess(response.data.message);
-      fetchClasses();
-    } catch (err) {
-      setError(err.response?.data?.error || 'Błąd podczas rezerwacji.');
-    }
+  const resetClassForm = () => {
+    setEditingClassId(null);
+    setTitle('');
+    setInstructorId('');
+    setRoomId('');
+    setGroupId('');
+    setStartTime('');
+    setEndTime('');
+    setMaxCapacity(20);
   };
 
+  const handleEditClassClick = (cls) => {
+    clearMessages();
+    setEditingClassId(cls.id);
+    setTitle(cls.title);
+    setInstructorId(cls.instructor_id || '');
+    setRoomId(cls.room_id || '');
+    setGroupId(cls.group_id || '');
+    setStartTime(toDateTimeLocal(cls.start_time));
+    setEndTime(toDateTimeLocal(cls.end_time));
+    setMaxCapacity(cls.max_capacity);
+  };
 
-  const handleCreateClass = async (e) => {
+  const handleSaveClass = async (e) => {
     e.preventDefault();
-    setError('');
-    setSuccess('');
-    try {
-      const response = await API.post('/classes', {
-        title,
-        instructor_id: parseInt(instructorId),
-        room_id: parseInt(roomId),
-        group_id: parseInt(groupId),
-        start_time: startTime,
-        end_time: endTime,
-        max_capacity: parseInt(maxCapacity)
-      });
-      setSuccess(response.data.message);
-      setTitle('');
-      fetchClasses();
-    } catch (err) {
+    clearMessages();
 
-      const serverError = err.response?.data;
-      setError(`${serverError?.error || 'Błąd'} - ${serverError?.details || ''}`);
-    }
-    const handleDeleteClass = async (classId) => {
-      if (!window.confirm('Czy na pewno chcesz usunąć te zajęcia?')) return;
-      setError('');
-      setSuccess('');
-      try {
-        const response = await API.delete(`/classes/${classId}`);
-        setSuccess(response.data.message);
-        fetchClasses();
-      } catch (err) {
-        setError(err.response?.data?.error || 'Błąd podczas usuwania zajęć.');
-      }
+    const payload = {
+      title,
+      instructor_id: Number(instructorId),
+      room_id: Number(roomId),
+      group_id: Number(groupId),
+      start_time: startTime,
+      end_time: endTime,
+      max_capacity: Number(maxCapacity)
     };
+
+    try {
+      if (editingClassId) {
+        const res = await API.put(`/classes/${editingClassId}`, payload);
+        setSuccess(res.data.message);
+      } else {
+        const res = await API.post('/classes', payload);
+        setSuccess(res.data.message);
+      }
+      resetClassForm();
+      fetchAllData();
+    } catch (err) {
+      const serverErr = err.response?.data;
+      setError(
+        serverErr?.details
+          ? `${serverErr.error} (${serverErr.details})`
+          : serverErr?.error || 'Błąd podczas zapisywania zajęć.'
+      );
+    }
   };
 
-  const [trainerName, setTrainerName] = useState('');
-  const [trainerEmail, setTrainerEmail] = useState('');
-  const [trainerPassword, setTrainerPassword] = useState('');
-  const [trainerError, setTrainerError] = useState('');
-  const [trainerSuccess, setTrainerSuccess] = useState('');
+  const handleDeleteClass = async (classId) => {
+    if (!window.confirm('Czy na pewno chcesz usunąć te zajęcia?')) return;
+    clearMessages();
+    try {
+      const res = await API.delete(`/classes/${classId}`);
+      setSuccess(res.data.message);
+      if (editingClassId === classId) resetClassForm();
+      fetchAllData();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Błąd podczas usuwania zajęć.');
+    }
+  };
 
-  const handleCreateTrainer = async (e) => {
+  const handleSaveRoom = async (e) => {
     e.preventDefault();
-    setTrainerError('');
-    setTrainerSuccess('');
-
+    clearMessages();
     try {
-      const response = await API.post('/admin/users', {
-        name: trainerName,
-        email: trainerEmail,
-        password: trainerPassword,
-        role: 'instructor' 
-      });
-      setTrainerSuccess(response.data.message);
-      setTrainerName('');
-      setTrainerEmail('');
-      setTrainerPassword('');
-      fetchInstructors();
+      if (editingRoomId) {
+        const res = await API.put(`/admin/rooms/${editingRoomId}`, {
+          name: roomName,
+          capacity: Number(roomCapacity)
+        });
+        setSuccess(res.data.message);
+      } else {
+        const res = await API.post('/admin/rooms', {
+          name: roomName,
+          capacity: Number(roomCapacity)
+        });
+        setSuccess(res.data.message);
+      }
+      setEditingRoomId(null);
+      setRoomName('');
+      setRoomCapacity(20);
+      fetchAllData();
     } catch (err) {
-      setTrainerError(err.response?.data?.error || 'Błąd podczas tworzenia trenera.');
+      setError(err.response?.data?.error || 'Błąd podczas zapisywania sali.');
     }
   };
-  const handleDeleteTrainer = async (trainerId, trainerName) => {
-    if (!window.confirm(`Czy na pewno chcesz usunąć trenera ${trainerName}? Usunięte zostaną również zajęcia przezeń prowadzone.`)) {
-      return;
-    }
-    setTrainerError('');
-    setTrainerSuccess('');
 
+  const handleDeleteRoom = async (id) => {
+    if (!window.confirm('Usunięcie sali usunie również powiązane zajęcia. Kontynuować?')) return;
+    clearMessages();
     try {
-      const response = await API.delete(`/admin/users/${trainerId}`);
-      setTrainerSuccess(response.data.message);
-      fetchInstructors(); 
-      fetchClasses();     
+      const res = await API.delete(`/admin/rooms/${id}`);
+      setSuccess(res.data.message);
+      fetchAllData();
     } catch (err) {
-      setTrainerError(err.response?.data?.error || 'Błąd podczas usuwania trenera.');
+      setError(err.response?.data?.error || 'Błąd podczas usuwania sali.');
+    }
+  };
+
+  const handleSaveGroup = async (e) => {
+    e.preventDefault();
+    clearMessages();
+    try {
+      if (editingGroupId) {
+        const res = await API.put(`/admin/groups/${editingGroupId}`, { name: groupName });
+        setSuccess(res.data.message);
+      } else {
+        const res = await API.post('/admin/groups', { name: groupName });
+        setSuccess(res.data.message);
+      }
+      setEditingGroupId(null);
+      setGroupName('');
+      fetchAllData();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Błąd podczas zapisywania grupy.');
+    }
+  };
+
+  const handleDeleteGroup = async (id) => {
+    if (!window.confirm('Usunięcie grupy usunie również powiązane zajęcia. Kontynuować?')) return;
+    clearMessages();
+    try {
+      const res = await API.delete(`/admin/groups/${id}`);
+      setSuccess(res.data.message);
+      fetchAllData();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Błąd podczas usuwania grupy.');
+    }
+  };
+
+  const handleCreateUser = async (e) => {
+    e.preventDefault();
+    clearMessages();
+    try {
+      const res = await API.post('/admin/users', {
+        name: newUserName,
+        email: newUserEmail,
+        password: newUserPassword,
+        role: newUserRole
+      });
+      setSuccess(res.data.message);
+      setNewUserName('');
+      setNewUserEmail('');
+      setNewUserPassword('');
+      setNewUserRole('instructor');
+      fetchAllData();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Błąd podczas tworzenia konta.');
+    }
+  };
+
+  const handleChangeUserRole = async (userId, role) => {
+    clearMessages();
+    try {
+      const res = await API.put(`/admin/users/${userId}/role`, { role });
+      setSuccess(res.data.message);
+      fetchAllData();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Błąd podczas zmiany roli.');
+    }
+  };
+
+  const handleDeleteUser = async (userId, name) => {
+    if (!window.confirm(`Czy na pewno chcesz usunąć konto użytkownika ${name}?`)) return;
+    clearMessages();
+    try {
+      const res = await API.delete(`/admin/users/${userId}`);
+      setSuccess(res.data.message);
+      fetchAllData();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Błąd podczas usuwania użytkownika.');
+    }
+  };
+
+  const handleCancelReservation = async (reservationId) => {
+    if (!window.confirm('Czy na pewno chcesz anulować tę rezerwację?')) return;
+    clearMessages();
+    try {
+      const res = await API.delete(`/reservations/${reservationId}`);
+      setSuccess(res.data.message);
+      fetchAllData();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Błąd podczas anulowania rezerwacji.');
     }
   };
 
   return (
-    <div style={{ padding: '20px', maxWidth: '900px', margin: 'auto', fontFamily: 'Arial, sans-serif' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f4f4f4', padding: '15px', borderRadius: '5px' }}>
-        <div>
-          <h2>Witaj, {user.name}!</h2>
-          <p>Rola: <strong>{user.role}</strong> | E-mail: {user.email}</p>
-        </div>
-        <button onClick={onLogout} style={{ padding: '8px 15px', background: '#dc3545', color: 'white', border: 'none', cursor: 'pointer', borderRadius: '4px' }}>Wyloguj się</button>
+    <div>
+      <div className="tabs">
+        <button
+          className={`tab-btn ${activeTab === 'classes' ? 'active' : ''}`}
+          onClick={() => { clearMessages(); setActiveTab('classes'); }}
+        >
+          Harmonogram zajęć ({classes.length})
+        </button>
+        <button
+          className={`tab-btn ${activeTab === 'resources' ? 'active' : ''}`}
+          onClick={() => { clearMessages(); setActiveTab('resources'); }}
+        >
+          Sale i grupy ({rooms.length} / {groups.length})
+        </button>
+        <button
+          className={`tab-btn ${activeTab === 'users' ? 'active' : ''}`}
+          onClick={() => { clearMessages(); setActiveTab('users'); }}
+        >
+          Użytkownicy i role ({users.length})
+        </button>
+        <button
+          className={`tab-btn ${activeTab === 'reservations' ? 'active' : ''}`}
+          onClick={() => { clearMessages(); setActiveTab('reservations'); }}
+        >
+          Wszystkie rezerwacje ({allReservations.length})
+        </button>
       </div>
 
-      <hr style={{ margin: '20px 0' }} />
+      {error && <div className="alert alert-error">{error}</div>}
+      {success && <div className="alert alert-success">{success}</div>}
 
-      {error && <div style={{ background: '#f8d7da', color: '#721c24', padding: '10px', marginBottom: '15px', borderRadius: '4px' }}>{error}</div>}
-      {success && <div style={{ background: '#d4edda', color: '#155724', padding: '10px', marginBottom: '15px', borderRadius: '4px' }}>{success}</div>}
+      {activeTab === 'classes' && (
+        <>
+          <div className="card">
+            <h3>{editingClassId ? `Edycja zajęć (ID: ${editingClassId})` : 'Dodaj nowe zajęcia'}</h3>
+            <p>System automatycznie weryfikuje konflikty instruktora, sali i grupy w przedziale półotwartym.</p>
 
-      {(user.role === 'admin' || user.role === 'instructor') && (
-        <div style={{ background: '#e9ecef', padding: '20px', borderRadius: '5px', marginBottom: '30px' }}>
-          <h3>Dodaj nowe zajęcia (Harmonogram i Walidacja Konfliktów)</h3>
-          <form onSubmit={handleCreateClass} style={{ display: 'grid', gap: '10px', gridTemplateColumns: '1fr 1fr' }}>
-            <input type="text" placeholder="Nazwa zajęć (np. Crossfit)" value={title} onChange={(e) => setTitle(e.target.value)} required style={{ padding: '8px' }} />
-            <div>
-              <label style={{ display: 'block', fontSize: '12px', marginBottom: '4px' }}>Wybierz Trenera:</label>
-              <select
-                value={instructorId}
-                onChange={(e) => setInstructorId(e.target.value)}
-                required
-                style={{ width: '100%', padding: '8px', boxSizing: 'border-box', background: 'white', color: 'black', borderRadius: '4px', border: '1px solid #ccc' }}
-              >
-                <option value="">-- Wybierz trenera z listy --</option>
-                {instructors.map((inst) => (
-                  <option style={{ color: 'black' }} key={inst.id} value={inst.id}>
-                    {inst.name} ({inst.email}) - {inst.role}
-                  </option>
-                ))}
-              </select>
-            </div>            
-            <input type="number" placeholder="ID Sali (np. 1)" value={roomId} onChange={(e) => setRoomId(e.target.value)} required style={{ padding: '8px' }} />
-            <input type="number" placeholder="ID Grupy (np. 1)" value={groupId} onChange={(e) => setGroupId(e.target.value)} required style={{ padding: '8px' }} />
-            <div>
-              <label style={{ fontSize: '12px' }}>Start:</label>
-              <input type="datetime-local" value={startTime} onChange={(e) => setStartTime(e.target.value)} required style={{ width: '100%', padding: '8px' }} />
+            <form onSubmit={handleSaveClass} className="form-grid-2">
+              <div className="form-group">
+                <label>Nazwa zajęć</label>
+                <input
+                  className="input"
+                  type="text"
+                  placeholder="np. Crossfit"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label>Trener / Instruktor</label>
+                <select
+                  className="select"
+                  value={instructorId}
+                  onChange={(e) => setInstructorId(e.target.value)}
+                  required
+                >
+                  <option value="">-- Wybierz instruktora --</option>
+                  {instructors.map((inst) => (
+                    <option key={inst.id} value={inst.id}>
+                      {inst.name} ({inst.email})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label>Sala sportowa</label>
+                <select
+                  className="select"
+                  value={roomId}
+                  onChange={(e) => setRoomId(e.target.value)}
+                  required
+                >
+                  <option value="">-- Wybierz salę --</option>
+                  {rooms.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name} (pojemność: {r.capacity})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label>Grupa zajęciowa</label>
+                <select
+                  className="select"
+                  value={groupId}
+                  onChange={(e) => setGroupId(e.target.value)}
+                  required
+                >
+                  <option value="">-- Wybierz grupę --</option>
+                  {groups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label>Data i godzina rozpoczęcia</label>
+                <input
+                  className="input"
+                  type="datetime-local"
+                  value={startTime}
+                  onChange={(e) => setStartTime(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label>Data i godzina zakończenia</label>
+                <input
+                  className="input"
+                  type="datetime-local"
+                  value={endTime}
+                  onChange={(e) => setEndTime(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="form-group span-2">
+                <label>Maksymalny limit miejsc (max_capacity)</label>
+                <input
+                  className="input"
+                  type="number"
+                  min="1"
+                  value={maxCapacity}
+                  onChange={(e) => setMaxCapacity(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="span-2" style={{ display: 'flex', gap: '10px' }}>
+                <button type="submit" className="btn btn-success" style={{ flex: 1 }}>
+                  {editingClassId ? 'Zapisz zmiany' : 'Utwórz zajęcia'}
+                </button>
+                {editingClassId && (
+                  <button type="button" className="btn btn-secondary" onClick={resetClassForm}>
+                    Anuluj edycję
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
+
+          <div className="card">
+            <h3>Aktualny Harmonogram Zajęć</h3>
+            {classes.length === 0 ? (
+              <p>Brak zaplanowanych zajęć.</p>
+            ) : (
+              <div className="table-wrapper">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Nazwa</th>
+                      <th>Instruktor</th>
+                      <th>Sala</th>
+                      <th>Grupa</th>
+                      <th>Termin</th>
+                      <th>Miejsca</th>
+                      <th>Akcje</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {classes.map((cls) => (
+                      <tr key={cls.id}>
+                        <td><strong>{cls.title}</strong></td>
+                        <td>{cls.instructor_name || 'Brak'}</td>
+                        <td>{cls.room_name || 'Brak'}</td>
+                        <td>{cls.group_name || 'Brak'}</td>
+                        <td>
+                          {new Date(cls.start_time).toLocaleString()} –{' '}
+                          {new Date(cls.end_time).toLocaleTimeString()}
+                        </td>
+                        <td>
+                          <strong>{cls.reserved_count ?? 0}</strong> / {cls.max_capacity}
+                        </td>
+                        <td>
+                          <div className="actions-cell">
+                            <button
+                              className="btn btn-warning btn-sm"
+                              onClick={() => handleEditClassClick(cls)}
+                            >
+                              Edytuj
+                            </button>
+                            <button
+                              className="btn btn-danger btn-sm"
+                              onClick={() => handleDeleteClass(cls.id)}
+                            >
+                              Usuń
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {activeTab === 'resources' && (
+        <div className="two-col-grid">
+          <div className="card">
+            <h3>Zarządzanie Salami</h3>
+            <form onSubmit={handleSaveRoom} style={{ marginBottom: '18px' }}>
+              <div className="form-group">
+                <label>Nazwa sali</label>
+                <input
+                  className="input"
+                  type="text"
+                  placeholder="np. Sala Fitness A"
+                  value={roomName}
+                  onChange={(e) => setRoomName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <label>Maksymalna pojemność sali</label>
+                <input
+                  className="input"
+                  type="number"
+                  min="1"
+                  value={roomCapacity}
+                  onChange={(e) => setRoomCapacity(e.target.value)}
+                  required
+                />
+              </div>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button type="submit" className="btn btn-success" style={{ flex: 1 }}>
+                  {editingRoomId ? 'Zapisz salę' : 'Dodaj salę'}
+                </button>
+                {editingRoomId && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => { setEditingRoomId(null); setRoomName(''); setRoomCapacity(20); }}
+                  >
+                    Anuluj
+                  </button>
+                )}
+              </div>
+            </form>
+
+            <div className="table-wrapper">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Nazwa</th>
+                    <th>Pojemność</th>
+                    <th>Akcje</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rooms.map((r) => (
+                    <tr key={r.id}>
+                      <td><strong>{r.name}</strong></td>
+                      <td>{r.capacity} os.</td>
+                      <td>
+                        <div className="actions-cell">
+                          <button
+                            className="btn btn-warning btn-sm"
+                            onClick={() => { setEditingRoomId(r.id); setRoomName(r.name); setRoomCapacity(r.capacity); }}
+                          >
+                            Edytuj
+                          </button>
+                          <button
+                            className="btn btn-danger btn-sm"
+                            onClick={() => handleDeleteRoom(r.id)}
+                          >
+                            Usuń
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-            <div>
-              <label style={{ fontSize: '12px' }}>Koniec:</label>
-              <input type="datetime-local" value={endTime} onChange={(e) => setEndTime(e.target.value)} required style={{ width: '100%', padding: '8px' }} />
+          </div>
+
+          <div className="card">
+            <h3>Zarządzanie Grupami</h3>
+            <form onSubmit={handleSaveGroup} style={{ marginBottom: '18px' }}>
+              <div className="form-group">
+                <label>Nazwa grupy zajęciowej</label>
+                <input
+                  className="input"
+                  type="text"
+                  placeholder="np. Początkujący"
+                  value={groupName}
+                  onChange={(e) => setGroupName(e.target.value)}
+                  required
+                />
+              </div>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button type="submit" className="btn btn-success" style={{ flex: 1 }}>
+                  {editingGroupId ? 'Zapisz grupę' : 'Dodaj grupę'}
+                </button>
+                {editingGroupId && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => { setEditingGroupId(null); setGroupName(''); }}
+                  >
+                    Anuluj
+                  </button>
+                )}
+              </div>
+            </form>
+
+            <div className="table-wrapper">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Nazwa grupy</th>
+                    <th>Akcje</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {groups.map((g) => (
+                    <tr key={g.id}>
+                      <td><strong>{g.name}</strong></td>
+                      <td>
+                        <div className="actions-cell">
+                          <button
+                            className="btn btn-warning btn-sm"
+                            onClick={() => { setEditingGroupId(g.id); setGroupName(g.name); }}
+                          >
+                            Edytuj
+                          </button>
+                          <button
+                            className="btn btn-danger btn-sm"
+                            onClick={() => handleDeleteGroup(g.id)}
+                          >
+                            Usuń
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-            <input type="number" placeholder="Maks. pojemność" value={maxCapacity} onChange={(e) => setMaxCapacity(e.target.value)} required style={{ padding: '8px', gridColumn: 'span 2' }} />
-            <button type="submit" style={{ gridColumn: 'span 2', padding: '10px', background: '#28a745', color: 'white', border: 'none', cursor: 'pointer', borderRadius: '4px' }}>Utwórz zajęcia (Sprawdź konflikty)</button>
-          </form>
+          </div>
         </div>
       )}
 
-      <h3>Aktualny Harmonogram Zajęć</h3>
-      {classes.length === 0 ? (
-        <p>Brak zaplanowanych zajęć.</p>
-      ) : (
-        <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '10px' }}>
-          <thead>
-            <tr style={{ background: '#007BFF', color: 'white', textAlign: 'left' }}>
-              <th style={{ padding: '10px' }}>Nazwa</th>
-              <th style={{ padding: '10px' }}>Instruktor</th>
-              <th style={{ padding: '10px' }}>Sala</th>
-              <th style={{ padding: '10px' }}>Grupa</th>
-              <th style={{ padding: '10px' }}>Czas</th>
-              <th style={{ padding: '10px' }}>Akcja</th>
-            </tr>
-          </thead>
-          <tbody>
-            {classes.map((cls) => (
-              <tr key={cls.id} style={{ borderBottom: '1px solid #ddd' }}>
-                <td style={{ padding: '10px' }}>{cls.title}</td>
-                <td style={{ padding: '10px' }}>{cls.instructor_name || 'Brak'}</td>
-                <td style={{ padding: '10px' }}>{cls.room_name || 'Brak'}</td>
-                <td style={{ padding: '10px' }}>{cls.group_name || 'Brak'}</td>
-                <td style={{ padding: '10px' }}>{new Date(cls.start_time).toLocaleString()} - {new Date(cls.end_time).toLocaleTimeString()}</td>
-                <td style={{ padding: '10px' }}>
-                  {user?.role === 'admin' && (
-                    <button
-                      onClick={() => handleDeleteClass(cls.id)}
-                      style={{ padding: '6px 12px', background: '#dc3545', color: 'white', border: 'none', cursor: 'pointer', borderRadius: '4px', marginLeft: '5px' }}
-                    >
-                      Usuń
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {activeTab === 'users' && (
+        <>
+          <div className="card">
+            <h3>Utwórz nowe konto użytkownika</h3>
+            <form onSubmit={handleCreateUser} className="form-grid-4">
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label>Imię i nazwisko</label>
+                <input
+                  className="input"
+                  type="text"
+                  placeholder="Jan Kowalski"
+                  value={newUserName}
+                  onChange={(e) => setNewUserName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label>E-mail</label>
+                <input
+                  className="input"
+                  type="email"
+                  placeholder="trener@sport.pl"
+                  value={newUserEmail}
+                  onChange={(e) => setNewUserEmail(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label>Hasło</label>
+                <input
+                  className="input"
+                  type="password"
+                  placeholder="••••••••"
+                  value={newUserPassword}
+                  onChange={(e) => setNewUserPassword(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label>Rola</label>
+                <select
+                  className="select"
+                  value={newUserRole}
+                  onChange={(e) => setNewUserRole(e.target.value)}
+                >
+                  <option value="instructor">instructor (Trener)</option>
+                  <option value="participant">participant (Uczestnik)</option>
+                  <option value="admin">admin (Administrator)</option>
+                </select>
+              </div>
+              <button type="submit" className="btn btn-primary">
+                Dodaj konto
+              </button>
+            </form>
+          </div>
+
+          <div className="card">
+            <h3>Wszystkie Konta w Systemie</h3>
+            <div className="table-wrapper">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Imię i nazwisko</th>
+                    <th>E-mail</th>
+                    <th>Rola</th>
+                    <th>Akcja</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {users.map((u) => (
+                    <tr key={u.id}>
+                      <td>{u.id}</td>
+                      <td><strong>{u.name}</strong></td>
+                      <td>{u.email}</td>
+                      <td>
+                        <select
+                          className="select"
+                          style={{ maxWidth: '160px', padding: '6px 10px' }}
+                          value={u.role}
+                          onChange={(e) => handleChangeUserRole(u.id, e.target.value)}
+                          disabled={u.id === user.id}
+                        >
+                          <option value="participant">participant</option>
+                          <option value="instructor">instructor</option>
+                          <option value="admin">admin</option>
+                        </select>
+                      </td>
+                      <td>
+                        {u.id !== user.id ? (
+                          <button
+                            className="btn btn-danger btn-sm"
+                            onClick={() => handleDeleteUser(u.id, u.name)}
+                          >
+                            Usuń
+                          </button>
+                        ) : (
+                          <span className="badge badge-admin">Bieżące konto</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
       )}
 
-      <div style={{ background: '#e9ecef', padding: '20px', borderRadius: '5px', marginBottom: '30px' }}>
-        <h3>Zarejestruj nowego Trenera / Instruktora</h3>
-
-        {trainerError && <div style={{ background: '#f8d7da', color: '#721c24', padding: '8px', marginBottom: '10px', borderRadius: '4px', fontSize: '14px' }}>{trainerError}</div>}
-        {trainerSuccess && <div style={{ background: '#d4edda', color: '#155724', padding: '8px', marginBottom: '10px', borderRadius: '4px', fontSize: '14px' }}>{trainerSuccess}</div>}
-
-        <form onSubmit={handleCreateTrainer} style={{ display: 'grid', gap: '10px', gridTemplateColumns: '1fr 1fr 1fr 1fr', alignItems: 'end' }}>
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', marginBottom: '4px' }}>Imię i nazwisko:</label>
-            <input type="text" placeholder="Imię i nazwisko" value={trainerName} onChange={(e) => setTrainerName(e.target.value)} required style={{ width: '100%', padding: '8px', boxSizing: 'border-box' }} />
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', marginBottom: '4px' }}>E-mail:</label>
-            <input type="email" placeholder="trener@sport.pl" value={trainerEmail} onChange={(e) => setTrainerEmail(e.target.value)} required style={{ width: '100%', padding: '8px', boxSizing: 'border-box' }} />
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', marginBottom: '4px' }}>Hasło:</label>
-            <input type="password" placeholder="Hasło" value={trainerPassword} onChange={(e) => setTrainerPassword(e.target.value)} required style={{ width: '100%', padding: '8px', boxSizing: 'border-box' }} />
-          </div>
-          <button type="submit" style={{ padding: '9px', background: '#007bff', color: 'white', border: 'none', cursor: 'pointer', borderRadius: '4px', fontWeight: 'bold' }}>
-            Dodaj Trenera
-          </button>
-        </form>
-      </div>
-
-      <div style={{ marginTop: '20px', background: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)' }}>
-        <h3>Lista Zarejestrowanych Trenerów</h3>
-
-        {instructors.length === 0 ? (
-          <p style={{ color: '#666' }}>Brak zarejestrowanych trenerów w systemie.</p>
-        ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '10px' }}>
-            <thead>
-              <tr style={{ background: '#343a40', color: 'white', textAlign: 'left' }}>
-                <th style={{ padding: '10px' }}>ID</th>
-                <th style={{ padding: '10px' }}>Imię i Nazwisko</th>
-                <th style={{ padding: '10px' }}>E-mail</th>
-                <th style={{ padding: '10px' }}>Rola</th>
-                <th style={{ padding: '10px' }}>Akcja</th>
-              </tr>
-            </thead>
-            <tbody>
-              {instructors.map((trainer) => (
-                <tr key={trainer.id} style={{ borderBottom: '1px solid #ddd' }}>
-                  <td style={{ padding: '10px' }}>{trainer.id}</td>
-                  <td style={{ padding: '10px' }}>{trainer.name}</td>
-                  <td style={{ padding: '10px' }}>{trainer.email}</td>
-                  <td style={{ padding: '10px' }}>
-                    <span style={{ background: '#17a2b8', color: 'white', padding: '3px 8px', borderRadius: '4px', fontSize: '12px' }}>
-                      {trainer.role}
-                    </span>
-                  </td>
-                  <td style={{ padding: '10px' }}>
-                    <button
-                      onClick={() => handleDeleteTrainer(trainer.id, trainer.name)}
-                      style={{ padding: '6px 12px', background: '#dc3545', color: 'white', border: 'none', cursor: 'pointer', borderRadius: '4px' }}
-                    >
-                      Usuń Trenera
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      {activeTab === 'reservations' && (
+        <div className="card">
+          <h3>Lista Wszystkich Rezerwacji</h3>
+          {allReservations.length === 0 ? (
+            <p>Brak rezerwacji w systemie.</p>
+          ) : (
+            <div className="table-wrapper">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Zajęcia</th>
+                    <th>Termin</th>
+                    <th>Uczestnik</th>
+                    <th>E-mail</th>
+                    <th>Akcja</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {allReservations.map((r) => (
+                    <tr key={r.reservation_id}>
+                      <td>{r.reservation_id}</td>
+                      <td><strong>{r.class_title}</strong></td>
+                      <td>{new Date(r.start_time).toLocaleString()}</td>
+                      <td>
+                        {r.user_name ? (
+                          <>
+                            {r.user_name} <span className="badge badge-success">Konto</span>
+                          </>
+                        ) : (
+                          <>
+                            {r.guest_name} <span className="badge badge-guest">Gość</span>
+                          </>
+                        )}
+                      </td>
+                      <td>{r.user_email || r.guest_email}</td>
+                      <td>
+                        <button
+                          className="btn btn-danger btn-sm"
+                          onClick={() => handleCancelReservation(r.reservation_id)}
+                        >
+                          Anuluj rezerwację
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -14,15 +14,11 @@ export default function Register({ onRegisterSuccess }) {
     setSuccess('');
 
     try {
-      const response = await API.post('/auth/register', {
-        name,
-        email,
-        password
-      });
+      const response = await API.post('/auth/register', { name, email, password });
       setSuccess(response.data.message);
       setTimeout(() => {
         if (onRegisterSuccess) onRegisterSuccess();
-      }, 1500);
+      }, 1200);
     } catch (err) {
       setError(err.response?.data?.error || 'Błąd podczas rejestracji.');
     }
@@ -30,52 +26,50 @@ export default function Register({ onRegisterSuccess }) {
 
   return (
     <div>
-      <h3 style={{ marginBottom: '15px', color: '#333' }}>Rejestracja Uczestnika</h3>
-      
-      {error && <div style={{ background: '#f8d7da', color: '#721c24', padding: '10px', marginBottom: '15px', borderRadius: '4px', fontSize: '14px' }}>{error}</div>}
-      {success && <div style={{ background: '#d4edda', color: '#155724', padding: '10px', marginBottom: '15px', borderRadius: '4px', fontSize: '14px' }}>{success}</div>}
+      <h2>Rejestracja Uczestnika</h2>
+      <p>Utwórz konto, aby zarządzać swoimi rezerwacjami zajęć.</p>
 
-      <form onSubmit={handleRegister} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        <div>
-          <label style={{ display: 'block', fontSize: '12px', marginBottom: '4px', color: '#555' }}>Imię i nazwisko:</label>
-          <input 
-            type="text" 
-            placeholder="np. Anna Nowak" 
-            value={name} 
-            onChange={(e) => setName(e.target.value)} 
-            required 
-            style={{ width: '100%', padding: '8px', boxSizing: 'border-box', borderRadius: '4px', border: '1px solid #ccc' }} 
+      {error && <div className="alert alert-error">{error}</div>}
+      {success && <div className="alert alert-success">{success}</div>}
+
+      <form onSubmit={handleRegister}>
+        <div className="form-group">
+          <label>Imię i nazwisko</label>
+          <input
+            className="input"
+            type="text"
+            placeholder="np. Anna Nowak"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
           />
         </div>
 
-        <div>
-          <label style={{ display: 'block', fontSize: '12px', marginBottom: '4px', color: '#555' }}>E-mail:</label>
-          <input 
-            type="email" 
-            placeholder="np. anna@example.com" 
-            value={email} 
-            onChange={(e) => setEmail(e.target.value)} 
-            required 
-            style={{ width: '100%', padding: '8px', boxSizing: 'border-box', borderRadius: '4px', border: '1px solid #ccc' }} 
+        <div className="form-group">
+          <label>Adres e-mail</label>
+          <input
+            className="input"
+            type="email"
+            placeholder="np. anna@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
           />
         </div>
 
-        <div>
-          <label style={{ display: 'block', fontSize: '12px', marginBottom: '4px', color: '#555' }}>Hasło:</label>
-          <input 
-            type="password" 
-            placeholder="Minimum 6 znaków" 
-            value={password} 
-            onChange={(e) => setPassword(e.target.value)} 
-            required 
-            style={{ width: '100%', padding: '8px', boxSizing: 'border-box', borderRadius: '4px', border: '1px solid #ccc' }} 
+        <div className="form-group">
+          <label>Hasło (minimum 8 znaków)</label>
+          <input
+            className="input"
+            type="password"
+            placeholder="Minimum 8 znaków"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
           />
         </div>
 
-        <button 
-          type="submit" 
-          style={{ padding: '10px', background: '#28a745', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', marginTop: '5px' }}
-        >
+        <button type="submit" className="btn btn-success btn-block" style={{ marginTop: '8px' }}>
           Zarejestruj się
         </button>
       </form>

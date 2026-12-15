@@ -8,31 +8,52 @@ export default function Login({ onLoginSuccess }) {
 
   const handleLogin = async (e) => {
     e.preventDefault();
+    setError('');
     try {
       const response = await API.post('/auth/login', { email, password });
       localStorage.setItem('token', response.data.token);
       localStorage.setItem('user', JSON.stringify(response.data.user));
-      alert('Zalogowano pomyślnie!');
       onLoginSuccess(response.data.user);
     } catch (err) {
-      setError(err.response?.data?.error || 'Błąd logowania');
+      setError(err.response?.data?.error || 'Nieprawidłowy e-mail lub hasło.');
     }
   };
 
   return (
-    <div style={{ padding: '20px', maxWidth: '400px', margin: 'auto' }}>
-      <h2>Logowanie do Systemu Rezerwacji</h2>
-      {error && <p style={{ color: 'red' }}>{error}</p>}
+    <div>
+      <h2>Logowanie</h2>
+      <p>Wprowadź dane swojego konta, aby przejść do systemu.</p>
+
+      {error && <div className="alert alert-error">{error}</div>}
+
       <form onSubmit={handleLogin}>
-        <div>
-          <label>E-mail:</label><br />
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required style={{ width: '100%', padding: '8px', margin: '8px 0' }} />
+        <div className="form-group">
+          <label>Adres e-mail</label>
+          <input
+            className="input"
+            type="email"
+            placeholder="np. admin@sport.pl"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
         </div>
-        <div>
-          <label>Hasło:</label><br />
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required style={{ width: '100%', padding: '8px', margin: '8px 0' }} />
+
+        <div className="form-group">
+          <label>Hasło</label>
+          <input
+            className="input"
+            type="password"
+            placeholder="••••••••"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
         </div>
-        <button type="submit" style={{ width: '100%', padding: '10px', background: '#007BFF', color: 'white', border: 'none', cursor: 'pointer' }}>Zaloguj się</button>
+
+        <button type="submit" className="btn btn-primary btn-block" style={{ marginTop: '8px' }}>
+          Zaloguj się
+        </button>
       </form>
     </div>
   );
