@@ -93,8 +93,8 @@ app.get('/api/test', (req, res) => {
 
 app.post('/api/auth/register', async (req, res) => {
   const { name, email, password } = req.body;
-  if (!name || !email || !password || password.length < 6) {
-    return res.status(400).json({ error: 'Podaj imię, e-mail oraz hasło (min. 6 znaków).' });
+  if (!name || !email || !password || password.length < 8) {
+    return res.status(400).json({ error: 'Podaj imię, e-mail oraz hasło (min. 8 znaków).' });
   }
 
   try {
@@ -607,7 +607,7 @@ app.post('/api/reservations', optionalAuthenticate, async (req, res) => {
       );
       if (dupCheck.rows.length > 0) {
         await client.query('ROLLBACK');
-        return res.status(400).json({ error: 'Jesteś już zapisany/a na te zajęcia!' });
+        return res.status(409).json({ error: 'Jesteś już zapisany/a na te zajęcia!' });
       }
     }
 
@@ -630,7 +630,7 @@ app.post('/api/reservations', optionalAuthenticate, async (req, res) => {
   } catch (err) {
     await client.query('ROLLBACK');
     if (err.code === '23505') {
-      return res.status(400).json({ error: 'Jesteś już zapisany/a na te zajęcia!' });
+      return res.status(409).json({ error: 'Jesteś już zapisany/a na te zajęcia!' });
     }
     console.error('Błąd podczas tworzenia rezerwacji:', err);
     res.status(500).json({ error: 'Błąd serwera podczas tworzenia rezerwacji.' });
