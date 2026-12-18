@@ -134,7 +134,7 @@ app.post('/api/auth/login', async (req, res) => {
     }
 
     const token = jwt.sign(
-      { id: user.id, role: user.role, email: user.email },
+      { id: user.id, role: user.role},
       process.env.JWT_SECRET,
       { expiresIn: '24h' }
     );
@@ -271,8 +271,8 @@ app.post('/api/admin/users', authenticate, authorize('admin'), async (req, res) 
   const { name, email, password, role } = req.body;
   const assignedRole = ['participant', 'instructor', 'admin'].includes(role) ? role : 'instructor';
 
-  if (!name || !email || !password) {
-    return res.status(400).json({ error: 'Uzupełnij wszystkie pola nowego konta.' });
+  if (!name || !email || !password || password.length < 8) {
+    return res.status(400).json({ error: 'Uzupełnij wszystkie pola nowego konta (hasło min. 8 znaków).' });
   }
 
   try {
@@ -356,9 +356,8 @@ app.get('/api/classes', async (req, res) => {
   }
 });
 
-app.post('/api/classes', authenticate, authorize('admin', 'instructor'), async (req, res) => {
+app.post('/api/classes', authenticate, authorize('admin'), async (req, res) => {
   const { title, instructor_id, room_id, group_id, start_time, end_time, max_capacity } = req.body;
-  const effectiveInstructorId = req.user.role === 'instructor' ? req.user.id : instructor_id;
 
   const timeCheck = validateTimeRange(start_time, end_time);
   if (!timeCheck.valid) return res.status(400).json({ error: timeCheck.error });
@@ -422,7 +421,7 @@ app.post('/api/classes', authenticate, authorize('admin', 'instructor'), async (
   }
 });
 
-app.put('/api/classes/:id', authenticate, authorize('admin', 'instructor'), async (req, res) => {
+app.put('/api/classes/:id', authenticate, authorize('admin'), async (req, res) => {
   const classId = Number(req.params.id);
   const { title, instructor_id, room_id, group_id, start_time, end_time, max_capacity } = req.body;
 
@@ -438,6 +437,8 @@ app.put('/api/classes/:id', authenticate, authorize('admin', 'instructor'), asyn
       await client.query('ROLLBACK');
       return res.status(404).json({ error: 'Nie znaleziono zajęć do edycji.' });
     }
+
+    
 
     const effectiveInstructorId = req.user.role === 'instructor' ? req.user.id : instructor_id;
 
@@ -496,7 +497,7 @@ app.put('/api/classes/:id', authenticate, authorize('admin', 'instructor'), asyn
   }
 });
 
-app.delete('/api/classes/:id', authenticate, authorize('admin', 'instructor'), async (req, res) => {
+app.delete('/api/classes/:id', authenticate, authorize('admin'), async (req, res) => {
   try {
     const deleteResult = await pool.query('DELETE FROM classes WHERE id = $1 RETURNING *;', [req.params.id]);
     if (deleteResult.rows.length === 0) {
@@ -511,6 +512,14 @@ app.delete('/api/classes/:id', authenticate, authorize('admin', 'instructor'), a
 
 app.get('/api/classes/:id/reservations', authenticate, authorize('admin', 'instructor'), async (req, res) => {
   try {
+    const classRes = await pool.query('SELECT instructor_id FROM classes WHERE id = $1;', [req.params.id]);
+    if (classRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Nie znaleziono takich zajęć.' });
+    }
+    if (req.user.role === 'instructor' && Number(classRes.rows[0].instructor_id) !== Number(req.user.id)) {
+      return res.status(403).json({ error: 'Możesz przeglądać listy uczestników wyłącznie własnych zajęć.' });
+    }
+
     const query = `
       SELECT
         r.id AS reservation_id, r.created_at,
