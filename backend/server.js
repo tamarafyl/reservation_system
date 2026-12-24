@@ -423,6 +423,10 @@ app.post('/api/classes', authenticate, authorize('admin'), async (req, res) => {
 
 app.put('/api/classes/:id', authenticate, authorize('admin'), async (req, res) => {
   const classId = Number(req.params.id);
+  if (!Number.isInteger(classId) || classId <= 0) {
+    return res.status(400).json({ error: 'Nieprawidłowy identyfikator zajęć.' });
+  }
+
   const { title, instructor_id, room_id, group_id, start_time, end_time, max_capacity } = req.body;
 
   const timeCheck = validateTimeRange(start_time, end_time);
@@ -438,10 +442,6 @@ app.put('/api/classes/:id', authenticate, authorize('admin'), async (req, res) =
       return res.status(404).json({ error: 'Nie znaleziono zajęć do edycji.' });
     }
 
-    
-
-    const effectiveInstructorId = req.user.role === 'instructor' ? req.user.id : instructor_id;
-
     const roomRes = await client.query('SELECT capacity FROM rooms WHERE id = $1;', [room_id]);
     if (roomRes.rows.length === 0) {
       await client.query('ROLLBACK');
@@ -454,10 +454,23 @@ app.put('/api/classes/:id', authenticate, authorize('admin'), async (req, res) =
       return res.status(400).json({ error: capCheck.error });
     }
 
+    const countRes = await client.query(
+      'SELECT COUNT(*)::int AS count FROM reservations WHERE class_id = $1;',
+      [classId]
+    );
+    const currentReservations = countRes.rows[0].count;
+
+    if (capCheck.value < currentReservations) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({
+        error: `Nie można ustawić limitu miejsc (${capCheck.value}) poniżej aktualnej liczby zapisanych uczestników (${currentReservations}).`
+      });
+    }
+
     const conflict = await checkScheduleConflict(client, {
       start_time,
       end_time,
-      instructor_id: effectiveInstructorId,
+      instructor_id,
       room_id,
       group_id,
       excludeClassId: classId
@@ -477,7 +490,7 @@ app.put('/api/classes/:id', authenticate, authorize('admin'), async (req, res) =
        SET title = $1, instructor_id = $2, room_id = $3, group_id = $4,
            start_time = $5, end_time = $6, max_capacity = $7
        WHERE id = $8 RETURNING *;`,
-      [title, effectiveInstructorId, room_id, group_id, start_time, end_time, capCheck.value, classId]
+      [title, instructor_id, room_id, group_id, start_time, end_time, capCheck.value, classId]
     );
 
     await client.query('COMMIT');
